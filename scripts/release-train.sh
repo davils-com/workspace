@@ -160,7 +160,14 @@ release_one() { # library
                 raised+=("$dependency $new")
             fi
         done
-        if ((${#raised[@]})); then
+        # A library of the train it depends on was built locally until now, so its locks could not
+        # be written against the release. Write them again whenever one is in the train, even when
+        # the catalog names the new version already, and commit only what changed.
+        local upstream=()
+        for dependency in $(deps_of "$library"); do
+            in_train "$dependency" && upstream+=("$dependency $(version_of "$dependency")")
+        done
+        if ((${#upstream[@]})); then
             local entry
             for entry in "${raised[@]}"; do
                 set -- $entry
@@ -170,13 +177,17 @@ release_one() { # library
                     sed -i -E "s/^$1 = \"[^\"]*\"/$1 = \"$2\"/" gradle/libs.versions.toml
                 fi
             done
-            if ! $dry_run; then
+            if $dry_run; then
+                log "$repo: would write locks and verification metadata against $(printf '%s, ' "${upstream[@]}" | sed 's/, $//')"
+            else
                 ./gradlew -Pkreate.local=false kreateResolveAndLockAll :build-logic:dependencies \
                     --write-locks --no-configuration-cache -q
                 ./gradlew -Pkreate.local=false --write-verification-metadata pgp,sha256 --export-keys \
                     --no-configuration-cache -q $RT_METADATA_TASKS
-                git add -A
-                git commit -S -q -m "build: depend on the released $(printf '%s, ' "${raised[@]}" | sed 's/, $//')"
+                if [[ -n "$(git status --porcelain)" ]]; then
+                    git add -A
+                    git commit -S -q -m "build: depend on the released $(printf '%s, ' "${upstream[@]}" | sed 's/, $//')"
+                fi
             fi
         fi
 
