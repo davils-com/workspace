@@ -76,3 +76,28 @@ kreate {
         }
     }
 }
+
+// The graph above as JSON, for the release train (scripts/release-train.sh). It is the only place
+// the edges live; the script never keeps a copy.
+val workspaceGraph = tasks.register("workspaceGraph") {
+    group = "kreate local"
+    description = "Writes the libraries of the workspace and their edges to build/workspace-graph.json."
+
+    val libraries = kreate.local.workspace.libraries
+    val entries = provider {
+        libraries.sortedBy { it.name }.map { library ->
+            Triple(library.name, library.path.get(), library.dependencies.get().sorted())
+        }
+    }
+    val output = layout.buildDirectory.file("workspace-graph.json")
+    inputs.property("entries", entries.map { it.toString() })
+    outputs.file(output)
+
+    doLast {
+        val json = entries.get().joinToString(",\n", "[\n", "\n]\n") { (name, path, dependencies) ->
+            val edges = dependencies.joinToString(", ") { "\"$it\"" }
+            "  {\"name\": \"$name\", \"path\": \"$path\", \"dependsOn\": [$edges]}"
+        }
+        output.get().asFile.writeText(json)
+    }
+}

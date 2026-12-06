@@ -52,6 +52,34 @@ kontinuity and konnect do not depend on kheck. kortex and kiro are built locally
 take part in a release. Kreate itself stays outside the workspace: every library builds with a
 released Kreate.
 
+## Releasing several libraries
+
+`scripts/release-train.sh` releases a set of libraries in the order of the graph: the libraries of
+one level side by side, the levels one after the other.
+
+```bash
+scripts/release-train.sh --dry-run konfetti kollect knot kontinuity konnect
+scripts/release-train.sh konfetti kollect knot kontinuity konnect
+```
+
+For each library it checks that `develop` is clean and signed and that `CHANGELOG.md` has an entry
+for the version in `gradle.properties`. It then:
+
+1. raises the libraries of the same train in the catalog, and writes the locks and the
+   verification metadata again with local mode off, in one signed commit;
+2. pushes `develop` and waits for its pipeline;
+3. moves `main` to that commit and pushes the tag, then waits for the pipeline that publishes the
+   release and resolves it as a consumer;
+4. creates the GitHub release from the `CHANGELOG.md` entry.
+
+It stops at the first failure and names what did not run. Run it again with the same arguments
+after a fix: what is released already is skipped. A failed pipeline gets its failed jobs run once
+more (`--reruns N`), because Maven Central limits requests at times.
+
+The script signs with your key, so it runs on your machine and refuses to run in CI. kortex and
+kiro never take part. A library without a change of its own is released only when one of its
+dependencies changed its API (the semver check of that library says so) or a consumer needs it.
+
 ## Changing the graph
 
 A library that gains or loses a Davils dependency changes its entry in `build.gradle.kts`. A
