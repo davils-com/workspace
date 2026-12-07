@@ -144,6 +144,11 @@ release_one() { # library
     git fetch -q origin --tags
     if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
         log "$repo: $version is tagged already"
+        # The tag pipeline publishes the release. A tag whose pipeline failed has published nothing,
+        # so it is never taken as done: its pipeline has to pass, with its failed jobs run again.
+        if ! $dry_run; then
+            wait_for_pipeline "$repo" "$(git rev-parse "refs/tags/$version^{commit}")" "$version" || return 1
+        fi
     else
         [[ "$(git branch --show-current)" == develop ]] || { log "$repo: not on develop"; return 1; }
         [[ -z "$(git status --porcelain)" ]] || { log "$repo: the working tree is not clean"; return 1; }
